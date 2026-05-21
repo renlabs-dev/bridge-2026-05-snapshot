@@ -49,4 +49,4 @@ src/        TypeScript port (Bun runtime) -- pure accounting + cached RPC layer
 pinned/     manifest.json + log-cache/ (LFS) + output/ -- the committed, verifiable artifact
 ```
 
-Accounting rules are documented in `pinned/REVIEW.md`.
+Accounting rules are documented in [`SUMMARY.md`](SUMMARY.md).
