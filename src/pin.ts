@@ -35,7 +35,7 @@ function main(): void {
   fs.mkdirSync(pinnedOutput, { recursive: true });
 
   const outputs: Record<string, string> = {};
-  for (const suffix of ["migration.json", "prod.migration.json"]) {
+  for (const suffix of ["migration.json", "prod.migration.json", "contract-custody.json"]) {
     const name = `${BASENAME}.${suffix}`;
     fs.copyFileSync(path.join(OUTPUT_DIR, name), path.join(pinnedOutput, name));
     outputs[name] = sha256File(path.join(pinnedOutput, name));

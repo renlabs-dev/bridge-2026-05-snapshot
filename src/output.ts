@@ -1,9 +1,55 @@
 import fs from "node:fs";
 import path from "node:path";
+import { format } from "./maps.ts";
+import type { CustodyRow } from "./types.ts";
 
 export function writeJson(filePath: string, payload: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`);
+}
+
+// The contract-custody output: smart-contract recipients that must claim manually
+// (excluded from the Merkle set). Built in one place so the record path
+// (snapshot.ts) and the offline replay path (verify.ts) serialize byte-identically.
+// Key order is significant -- it is compared verbatim against the pinned artifact.
+export interface CustodyPayload {
+  schema: string;
+  sourceToken: string;
+  snapshotBlock: number;
+  custodyRecipientCount: number;
+  custodyTotal: string;
+  custodyTotalRaw: string;
+  custodyTaintTotal: string;
+  custodyTaintTotalRaw: string;
+  recipients: CustodyRow[];
+}
+
+export function buildCustodyPayload({
+  sourceToken,
+  snapshotBlock,
+  decimals,
+  custodyRows,
+  custodyTotal,
+  custodyTaintTotal,
+}: {
+  sourceToken: string;
+  snapshotBlock: number;
+  decimals: number;
+  custodyRows: CustodyRow[];
+  custodyTotal: bigint;
+  custodyTaintTotal: bigint;
+}): CustodyPayload {
+  return {
+    schema: "torus-base-migration-contract-custody-v1",
+    sourceToken,
+    snapshotBlock,
+    custodyRecipientCount: custodyRows.length,
+    custodyTotal: format(custodyTotal, decimals),
+    custodyTotalRaw: custodyTotal.toString(),
+    custodyTaintTotal: format(custodyTaintTotal, decimals),
+    custodyTaintTotalRaw: custodyTaintTotal.toString(),
+    recipients: custodyRows,
+  };
 }
 
 export interface SnapshotReport {

@@ -23,10 +23,15 @@ This report summarizes the generated migration files and the invariant checks en
 | Team wallet burn top-up | 1617654.666674416999788296 |
 | Team wallet before burn | 2376320.623896678195838827 |
 | Team wallet after burn | 758665.957222261196050531 |
-| Full migration supply | 17932858.577984283315379575 |
-| Production migration supply | 17932857.75020432650044173 |
-| Production dust excluded | 0.827779956814937845 |
-| Production recipient count | 1340 |
+| Full claim supply | 17729470.026880648019072383 |
+| Production claim supply | 17729469.396926929425124772 |
+| Contract custody supply | 203388.551103635296307192 |
+| Contract custody retained taint | 4529.624965318001482638 |
+| Full migration obligation | 17932858.577984283315379575 |
+| Production migration obligation | 17932857.948030564721431964 |
+| Production dust excluded | 0.629953718593947611 |
+| Production recipient count | 1118 |
+| Contract custody recipient count | 345 |
 | Current attacker-origin taint before team burn | 1617654.666674416999788296 |
 
 ## Pool Allocations
@@ -42,6 +47,7 @@ This report summarizes the generated migration files and the invariant checks en
 
 | File | Path |
 | --- | --- |
-| Full migration | data/migration-snapshot/torus-migration-snapshot.migration.json |
-| Production migration | data/migration-snapshot/torus-migration-snapshot.prod.migration.json |
+| Full claim migration | data/migration-snapshot/torus-migration-snapshot.migration.json |
+| Production claim migration | data/migration-snapshot/torus-migration-snapshot.prod.migration.json |
+| Contract custody evidence | data/migration-snapshot/torus-migration-snapshot.contract-custody.json |
 | Report | data/migration-snapshot/torus-migration-snapshot.report.md |

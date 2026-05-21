@@ -11,6 +11,7 @@ import type { SnapshotConfig } from "./config.ts";
 import { loadConfig } from "./config.ts";
 import { ERC20_ABI } from "./constants.ts";
 import { readTokenMetadata, reconstructTransfers, type TokenMetadata } from "./erc20.ts";
+import { createLockTokenResolver } from "./lockTokenResolver.ts";
 import { format, sumMap } from "./maps.ts";
 import {
   type AddressAmount,
@@ -21,15 +22,19 @@ import {
 import type { SnapshotReport } from "./output.ts";
 import { PINNED } from "./params.ts";
 import { allocateConfiguredPools, setPoolProvider } from "./poolAllocation.ts";
+import { resolveFinalRecipients } from "./recipientResolution.ts";
 import { requireBaseMainnet, setProvider as setLogProvider } from "./snapshotLogs.ts";
 import { trackAttackerTaint } from "./taint.ts";
-import type { Erc20Contract } from "./types.ts";
+import type { CustodyRow, Erc20Contract } from "./types.ts";
 
 export interface PipelineResult {
   config: SnapshotConfig;
   token: TokenMetadata;
   fullRows: AddressAmount[];
   prodRows: AddressAmount[];
+  custodyRows: CustodyRow[];
+  custodyTotal: bigint;
+  custodyTaintTotal: bigint;
   invariants: { name: string; ok: boolean }[];
   pools: SnapshotReport["pools"];
   totals: SnapshotReport["totals"];
@@ -86,6 +91,7 @@ export async function runPipeline(provider: ethers.Provider): Promise<PipelineRe
   const poolSummaries = await allocateConfiguredPools({
     directBalances: direct.credits,
     directTaint: direct.creditTaint,
+    creditSources: direct.creditSources,
     sourceToken: config.sourceToken,
     snapshotBlock: config.snapshotBlock,
     fromBlock: config.fromBlock,
@@ -105,18 +111,44 @@ export async function runPipeline(provider: ethers.Provider): Promise<PipelineRe
     teamBurnWallet: config.teamBurnWallet,
   });
 
-  const rows = productionRows({
+  // Resolve each credited recipient to its final on-chain form: EOAs/7702 stay as
+  // claimants, lock contracts re-attribute to withdrawal addresses, and remaining
+  // smart contracts move to the custody list (manual claim, out of the Merkle set).
+  const resolved = await resolveFinalRecipients({
     credits: direct.credits,
+    creditTaint: direct.creditTaint,
+    creditSources: direct.creditSources,
+    provider,
+    snapshotBlock: config.snapshotBlock,
+    decimals: token.decimals,
+    callConcurrency: config.callConcurrency,
+    contractResolvers: [
+      createLockTokenResolver({
+        provider,
+        snapshotBlock: config.snapshotBlock,
+        positionManagerAddress: config.univ3PositionManager,
+        callConcurrency: config.callConcurrency,
+      }),
+    ],
+  });
+
+  const rows = productionRows({
+    credits: resolved.claimCredits,
     decimals: token.decimals,
     dustThreshold: config.productionDustThreshold,
   });
 
   const attackerBurnCoverage = direct.infectedTaintExcluded + ledger.burned + team.teamBurn;
   const attackerCoverageMatches = attackerBurnCoverage === ledger.introduced;
-  const effectiveBurn = token.totalSupply - rows.fullTotal;
+  // Post-#51 the migration obligation splits into the Merkle claim set plus the
+  // contract-custody set; both must be covered, so custody counts toward the
+  // obligation when reconciling against the effective burn.
+  const fullMigrationObligation = rows.fullTotal + resolved.custodyTotal;
+  const productionMigrationObligation = rows.prodTotal + resolved.custodyTotal;
+  const effectiveBurn = token.totalSupply - fullMigrationObligation;
   const effectiveBurnMatches =
     effectiveBurn === direct.infectedTaintExcluded + team.teamBurn + direct.cleanDustExcluded;
-  const productionEffectiveBurn = token.totalSupply - rows.prodTotal;
+  const productionEffectiveBurn = token.totalSupply - productionMigrationObligation;
   const productionEffectiveBurnMatches =
     productionEffectiveBurn ===
     direct.infectedTaintExcluded + team.teamBurn + direct.cleanDustExcluded + rows.dustTotal;
@@ -158,10 +190,24 @@ export async function runPipeline(provider: ethers.Provider): Promise<PipelineRe
     { name: "Team wallet burn top-up", value: format(team.teamBurn, token.decimals) },
     { name: "Team wallet before burn", value: format(team.teamBalanceBefore, token.decimals) },
     { name: "Team wallet after burn", value: format(team.teamBalanceAfter, token.decimals) },
-    { name: "Full migration supply", value: format(rows.fullTotal, token.decimals) },
-    { name: "Production migration supply", value: format(rows.prodTotal, token.decimals) },
+    { name: "Full claim supply", value: format(rows.fullTotal, token.decimals) },
+    { name: "Production claim supply", value: format(rows.prodTotal, token.decimals) },
+    { name: "Contract custody supply", value: format(resolved.custodyTotal, token.decimals) },
+    {
+      name: "Contract custody retained taint",
+      value: format(resolved.custodyTaintTotal, token.decimals),
+    },
+    {
+      name: "Full migration obligation",
+      value: format(fullMigrationObligation, token.decimals),
+    },
+    {
+      name: "Production migration obligation",
+      value: format(productionMigrationObligation, token.decimals),
+    },
     { name: "Production dust excluded", value: format(rows.dustTotal, token.decimals) },
     { name: "Production recipient count", value: rows.prodRows.length.toString() },
+    { name: "Contract custody recipient count", value: resolved.custodyRows.length.toString() },
     {
       name: "Current attacker-origin taint before team burn",
       value: format(sumMap(direct.creditTaint), token.decimals),
@@ -173,6 +219,9 @@ export async function runPipeline(provider: ethers.Provider): Promise<PipelineRe
     token,
     fullRows: rows.fullRows,
     prodRows: rows.prodRows,
+    custodyRows: resolved.custodyRows,
+    custodyTotal: resolved.custodyTotal,
+    custodyTaintTotal: resolved.custodyTaintTotal,
     invariants,
     pools,
     totals,

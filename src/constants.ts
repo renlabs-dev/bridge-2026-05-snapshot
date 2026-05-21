@@ -66,3 +66,11 @@ export const UNIV4_POSITION_MANAGER_ABI = [
   "function ownerOf(uint256 tokenId) view returns (address)",
   "function getPoolAndPositionInfo(uint256 tokenId) view returns (tuple(address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) poolKey, uint256 info)",
 ];
+
+// Liquidity-lock contracts that custody Uniswap V3 position NFTs on behalf of a
+// withdrawal address. Used by lockTokenResolver to re-attribute a lock contract's
+// credit to the deposit's withdrawalAddress.
+export const LOCK_TOKEN_ABI = [
+  "function getAllDepositIds() view returns (uint256[])",
+  "function getDepositDetails(uint256 _id) view returns (address _tokenAddress,address _withdrawalAddress,uint256 _tokenAmount,uint256 _unlockTime,bool _withdrawn,uint256 _tokenId,bool _isNFT,uint256 _migratedLockDepositId,bool _isNFTMinted)",
+];

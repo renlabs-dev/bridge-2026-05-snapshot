@@ -17,7 +17,7 @@
         # asserts the recomputed root equals this, so it can never emit proofs that
         # disagree with it. Once the claim contract is deployed, confirm this equals
         # the deployed CLAIM_EXPECTED_MERKLE_ROOT / on-chain merkleRoot().
-        claimMerkleRoot = "0xf9e99ab96c3c3465c6a5700d86bf1e6a5c7433d9a40ee5f44b85822f419731e8";
+        claimMerkleRoot = "0xd1ea2bfc2ea592008cbf4a2c34e509694da8f8bbe1bf39775268c876a01f4b3b";
         # TorusEVM claim contract address. Empty until deployed -> meta.contract is
         # null; the app hard-fails on meta.merkleRoot != on-chain root regardless,
         # so this is informational, not a trust anchor.

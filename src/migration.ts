@@ -23,6 +23,7 @@ import {
   subtractFromMap,
   sumMap,
 } from "./maps.ts";
+import type { CreditSources, SourceRow } from "./types.ts";
 
 export interface InfectedRow {
   address: string;
@@ -34,6 +35,7 @@ export interface InfectedRow {
 export interface DirectCredits {
   credits: AmountMap;
   creditTaint: AmountMap;
+  creditSources: CreditSources;
   infectedRows: InfectedRow[];
   infectedTaintExcluded: bigint;
   cleanDustExcluded: bigint;
@@ -52,9 +54,16 @@ export function buildDirectCredits({
 }): DirectCredits {
   const credits: AmountMap = new Map();
   const creditTaint: AmountMap = new Map();
+  const creditSources: CreditSources = new Map();
   const infectedRows: InfectedRow[] = [];
   let infectedTaintExcluded = 0n;
   let cleanDustExcluded = 0n;
+
+  function addCreditSource(address: string, row: SourceRow): void {
+    const rows = creditSources.get(address) ?? [];
+    rows.push(row);
+    creditSources.set(address, rows);
+  }
 
   for (const [address, balance] of balances.entries()) {
     const amountTainted = taint.get(address) ?? 0n;
@@ -71,7 +80,15 @@ export function buildDirectCredits({
     const credit = isInfected ? clean - cleanDust : balance;
     const retainedTaint = isInfected ? 0n : amountTainted;
 
-    if (credit > 0n) addToMap(credits, address, credit);
+    if (credit > 0n) {
+      addToMap(credits, address, credit);
+      addCreditSource(address, {
+        kind: "direct-token-holder",
+        address,
+        amountRaw: credit.toString(),
+        taintRaw: retainedTaint.toString(),
+      });
+    }
     if (retainedTaint > 0n) addToMap(creditTaint, address, retainedTaint);
 
     if (isInfected && balance > 0n) {
@@ -86,7 +103,14 @@ export function buildDirectCredits({
     }
   }
 
-  return { credits, creditTaint, infectedRows, infectedTaintExcluded, cleanDustExcluded };
+  return {
+    credits,
+    creditTaint,
+    creditSources,
+    infectedRows,
+    infectedTaintExcluded,
+    cleanDustExcluded,
+  };
 }
 
 export interface TeamBurnResult {

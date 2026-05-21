@@ -14,6 +14,7 @@ import { CachingProvider } from "./callCache.ts";
 import { dirDigest, sha256File } from "./digest.ts";
 import { buildClaimTree } from "./merkle.ts";
 import type { AddressAmount } from "./migration.ts";
+import { buildCustodyPayload } from "./output.ts";
 import { runPipeline } from "./pipeline.ts";
 import { envString } from "./utils.ts";
 
@@ -75,6 +76,25 @@ async function main(): Promise<void> {
       sha256File(path.join(PINNED_DIR, "output", name)) === manifest.output[name],
     );
   }
+
+  // Contract-custody output (full object, not a row array): rebuild the same
+  // payload and compare verbatim against the pinned artifact.
+  const custodyName = `${BASENAME}.contract-custody.json`;
+  const custodyPayload = buildCustodyPayload({
+    sourceToken: result.config.sourceToken,
+    snapshotBlock: result.config.snapshotBlock,
+    decimals: result.token.decimals,
+    custodyRows: result.custodyRows,
+    custodyTotal: result.custodyTotal,
+    custodyTaintTotal: result.custodyTaintTotal,
+  });
+  const reproducedCustody = `${JSON.stringify(custodyPayload, null, 2)}\n`;
+  const pinnedCustody = fs.readFileSync(path.join(PINNED_DIR, "output", custodyName), "utf8");
+  check(`reproduces ${custodyName} byte-for-byte`, reproducedCustody === pinnedCustody);
+  check(
+    `${custodyName} sha256 matches manifest`,
+    sha256File(path.join(PINNED_DIR, "output", custodyName)) === manifest.output[custodyName],
+  );
 
   // 3. accounting invariants
   check(

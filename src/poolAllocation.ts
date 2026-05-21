@@ -1,12 +1,36 @@
 import type { ethers } from "ethers";
 import type { ScanOptions } from "./config.ts";
 import { type AmountMap, addToMap, allocateProRata, sumMap } from "./maps.ts";
+import type { CreditSources, SourceRow } from "./types.ts";
 import { setProvider as setUniswapV3Provider, unwrapUniswapV3Pool } from "./uniswapV3.ts";
 import { setProvider as setUniswapV4Provider, unwrapUniswapV4PoolManager } from "./uniswapV4.ts";
 
 export function setPoolProvider(provider: ethers.Provider): void {
   setUniswapV3Provider(provider);
   setUniswapV4Provider(provider);
+}
+
+function addSource(sources: CreditSources | undefined, address: string, row: SourceRow): void {
+  if (!sources) return;
+  const rows = sources.get(address) ?? [];
+  rows.push(row);
+  sources.set(address, rows);
+}
+
+// Group provenance rows by recipient, skipping zero-amount rows (e.g. ownerless
+// V4 positions, which always allocate zero and so carry a null recipient).
+function sourceRowsByRecipient(rows: SourceRow[]): Map<string, SourceRow[]> {
+  const byRecipient = new Map<string, SourceRow[]>();
+  for (const row of rows) {
+    const amount = BigInt(row.amountRaw ?? "0");
+    if (amount === 0n) continue;
+    const recipient = row.recipient;
+    if (recipient === null || recipient === undefined) continue;
+    const recipientRows = byRecipient.get(recipient) ?? [];
+    recipientRows.push(row);
+    byRecipient.set(recipient, recipientRows);
+  }
+  return byRecipient;
 }
 
 // Redistribute a holder's attacker-origin taint onto its unwrapped recipients in
@@ -29,15 +53,19 @@ export function allocateTaint(
 export function applyAllocations({
   directBalances,
   directTaint,
+  creditSources,
   holder,
   allocations,
+  allocationSources,
   unallocated,
   label,
 }: {
   directBalances: AmountMap;
   directTaint: AmountMap;
+  creditSources?: CreditSources;
   holder: string;
   allocations: AmountMap;
+  allocationSources?: SourceRow[];
   unallocated: bigint;
   label: string;
 }): { amount: bigint; taint: bigint } {
@@ -53,11 +81,19 @@ export function applyAllocations({
 
   directBalances.delete(holder);
   directTaint.delete(holder);
+  if (creditSources) {
+    creditSources.delete(holder);
+  }
 
   const taintAllocations = allocateTaint(taint, amount, allocations);
   for (const [recipient, recipientAmount] of allocations.entries()) {
     addToMap(directBalances, recipient, recipientAmount);
     addToMap(directTaint, recipient, taintAllocations.get(recipient) || 0n);
+  }
+  for (const [recipient, rows] of sourceRowsByRecipient(allocationSources ?? []).entries()) {
+    for (const row of rows) {
+      addSource(creditSources, recipient, row);
+    }
   }
 
   return { amount, taint };
@@ -74,6 +110,7 @@ export interface PoolSummary {
 export async function allocateConfiguredPools({
   directBalances,
   directTaint,
+  creditSources,
   sourceToken,
   snapshotBlock,
   fromBlock,
@@ -88,6 +125,7 @@ export async function allocateConfiguredPools({
 }: {
   directBalances: AmountMap;
   directTaint: AmountMap;
+  creditSources?: CreditSources;
   sourceToken: string;
   snapshotBlock: number;
   fromBlock: number;
@@ -119,8 +157,20 @@ export async function allocateConfiguredPools({
     const applied = applyAllocations({
       directBalances,
       directTaint,
+      creditSources,
       holder: pool,
       allocations: result.allocations,
+      allocationSources: result.positionRows.map((row) => ({
+        kind: "uniswap-v3-position",
+        recipient: row.owner,
+        pool,
+        tokenId: row.tokenId,
+        amountRaw: row.allocatedPositionAmountRaw,
+        torusWeightRaw: row.amountRaw,
+        liquidityRaw: row.liquidityRaw,
+        tickLower: row.tickLower,
+        tickUpper: row.tickUpper,
+      })),
       unallocated: result.unallocated,
       label: `Uniswap V3 pool ${pool}`,
     });
@@ -150,8 +200,33 @@ export async function allocateConfiguredPools({
     const applied = applyAllocations({
       directBalances,
       directTaint,
+      creditSources,
       holder: univ4PoolManager,
       allocations: result.allocations,
+      allocationSources: [
+        ...result.claimRows.map((row) => ({
+          kind: "uniswap-v4-claim",
+          recipient: row.address,
+          poolManager: univ4PoolManager,
+          amountRaw: row.allocatedClaimAmountRaw,
+          claimAmountRaw: row.claimAmountRaw,
+        })),
+        ...result.positionRows.map((row) => ({
+          kind: "uniswap-v4-position",
+          recipient: row.owner,
+          poolManager: univ4PoolManager,
+          poolId: row.poolId,
+          ownerSource: row.ownerSource,
+          tokenId: row.tokenId,
+          sender: row.sender,
+          salt: row.salt,
+          amountRaw: row.allocatedPositionAmountRaw,
+          torusWeightRaw: row.amountRaw,
+          liquidityRaw: row.liquidityRaw,
+          tickLower: row.tickLower,
+          tickUpper: row.tickUpper,
+        })),
+      ],
       unallocated: result.unallocated,
       label: `Uniswap V4 PoolManager ${univ4PoolManager}`,
     });
