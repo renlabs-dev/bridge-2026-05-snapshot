@@ -1,0 +1,33 @@
+{
+  "schema": "bridge-2026-05-snapshot-pin-v1",
+  "generatedAt": "2026-05-21T15:35:37.086Z",
+  "snapshotBlock": 45385926,
+  "fromBlock": 24875963,
+  "sourceToken": "0x78ec15c5fd8efc5e924e9eebb9e549e29c785867",
+  "logCache": {
+    "count": 16,
+    "bytes": 89064586,
+    "sha256": "39c1911550339e0a9a2583de44c9e464a7c79d04014afcf8d5a7e45596562a74"
+  },
+  "callCache": {
+    "count": 1790,
+    "bytes": 21298682,
+    "sha256": "9f2e2d9a67863a9d1b014f5c4e017a677837f0d8dea4cadc00aa40cd1cd7eb38"
+  },
+  "output": {
+    "torus-migration-snapshot.migration.json": "1592c34744e32f27cb8ba9dadc627fabedf55e0651702154990cc474978d58af",
+    "torus-migration-snapshot.prod.migration.json": "af56f768250f26dda7eba0f7659ccfe11aa8d1dc301b8af1a93514545f4eecbc"
+  },
+  "merkle": {
+    "claim": {
+      "root": "0xf9e99ab96c3c3465c6a5700d86bf1e6a5c7433d9a40ee5f44b85822f419731e8",
+      "claimCount": 1340,
+      "totalAllocationRaw": "17932857750204326500441730"
+    },
+    "full": {
+      "root": "0x4de5fa8c48c6cfe97b04e743d7d61c19204298789f75426173ec1dfd615f9c51",
+      "claimCount": 23595,
+      "totalAllocationRaw": "17932858577984283315379575"
+    }
+  }
+}
