@@ -21,7 +21,7 @@
         # TorusEVM claim contract address. Empty until deployed -> meta.contract is
         # null; the app hard-fails on meta.merkleRoot != on-chain root regardless,
         # so this is informational, not a trust anchor.
-        claimContract = "";
+        claimContract = "0xBdB62c057E3Bae5f12296A1729BEBa9aEF0E8961";
 
         # ---- hermetic JS deps (fixed-output derivation) ----
         # bun install is not sandbox-friendly, so resolve it once in an FOD pinned
