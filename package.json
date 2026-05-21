@@ -1,0 +1,25 @@
+{
+  "name": "bridge-2026-05-snapshot",
+  "version": "0.1.0",
+  "description": "Reproducible TORUS Base migration snapshot generator + verifier",
+  "type": "module",
+  "scripts": {
+    "snapshot": "bun run src/snapshot.ts",
+    "verify": "bun run src/verify.ts",
+    "pin": "bun run src/pin.ts",
+    "type-check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@uniswap/sdk-core": "^7.13.0",
+    "@uniswap/v3-sdk": "^3.30.0",
+    "@uniswap/v4-sdk": "^2.0.0",
+    "ethers": "6.16.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.0",
+    "@types/bun": "latest",
+    "typescript": "^5.6.0"
+  }
+}

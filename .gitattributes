@@ -1,0 +1,11 @@
+# Raw on-chain caches are large but immutable -- ship them via LFS so anyone can
+# reproduce the snapshot offline (no archive RPC) without bloating git history.
+# log-cache = eth_getLogs; call-cache = every other read (eth_call, receipts).
+pinned/log-cache/*.json filter=lfs diff=lfs merge=lfs -text
+pinned/call-cache/*.json filter=lfs diff=lfs merge=lfs -text
+
+# Pinned artifacts feed a byte-equality verify -- force LF so CRLF clones
+# (core.autocrlf=true / Windows) can't change the checked-out bytes.
+pinned/manifest.json text eol=lf
+pinned/output/*.json text eol=lf
+

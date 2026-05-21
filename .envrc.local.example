@@ -1,0 +1,5 @@
+# Copy to .envrc.local (gitignored) for a fast Base archive RPC.
+# Without this, BASE_MAINNET_RPC_URL defaults to the public Base RPC (slow).
+# A full first run needs an archive endpoint; re-runs read the committed cache.
+
+export BASE_MAINNET_RPC_URL="$(passage show api-keys/alchemy-base-rpc)"

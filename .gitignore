@@ -1,0 +1,16 @@
+.direnv
+
+# nix build output symlinks
+result
+result-*
+
+data/
+docs/api/
+
+.env
+.env.local
+.env.*.local
+.envrc.local
+
+node_modules/
+*.tsbuildinfo
