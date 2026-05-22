@@ -1,0 +1,3 @@
+[submodule "claim/lib/forge-std"]
+	path = claim/lib/forge-std
+	url = https://github.com/foundry-rs/forge-std

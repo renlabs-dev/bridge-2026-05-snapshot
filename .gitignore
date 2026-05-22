@@ -14,3 +14,7 @@ docs/api/
 
 node_modules/
 *.tsbuildinfo
+
+# foundry build artifacts (claim contract)
+claim/out/
+claim/cache_forge/

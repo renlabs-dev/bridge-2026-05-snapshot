@@ -37,3 +37,27 @@ pin:
 # Build per-address proof files + meta.json (for the app's R2 bucket)
 proofs *args:
     bun run src/proofs.ts {{ args }}
+
+# ==== claim contract (Foundry) ==== #
+
+# Compile the claim contract (forge build)
+claim-build:
+    cd claim && forge build
+
+# Full Solidity test suite (unit + fuzz + invariant; excludes integration)
+claim-test:
+    cd claim && forge test
+
+# Integration tests (snapshot-fixture replay; opt-in)
+claim-integration:
+    cd claim && FOUNDRY_PROFILE=integration forge test
+
+# Check the Solidity formatting
+claim-fmt:
+    cd claim && forge fmt --check
+
+# Verify the deployed contract == this repo's source (RPC; needs network).
+# On-chain merkleRoot/chainId/addr + runtime code-section vs the local forge build.
+check-deployed *args:
+    cd claim && forge build
+    bun run src/claim/checkDeployment.ts {{ args }}

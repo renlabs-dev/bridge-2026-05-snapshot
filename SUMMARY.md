@@ -83,6 +83,9 @@ manifest) lives under `pinned/`.
 | `src/verify.ts` | Offline reproduction + invariant + root check against `pinned/`. |
 | `src/output.ts` | Writes migration JSONs and the markdown report. |
 | `src/maps.ts`, `src/utils.ts` | Small `BigInt`, env, and concurrency helpers. |
+| `claim/` | The `TorusMigrationClaim` Solidity contract + Foundry test suite (the deployed claim contract source). |
+| `src/claim/checkDeployment.ts` | Deployed-vs-source equivalence check against the live chain (`just check-deployed`). |
+| `src/claim/bytecode.ts` | Bytecode helpers: strip the CBOR metadata trailer, mask immutable byte ranges. |
 
 All token amounts are handled as raw `BigInt` base units until output time.
 Decimal strings are only used in JSON/report files.
@@ -328,6 +331,30 @@ custody file preserves the manual obligation; those recipients follow the
 separate manual (OpenTimestamps) claim path and are not in the deployed Merkle
 set.
 
+## Custody Exclusion
+
+Final Base recipients that resolve to smart-contract code with no supported
+accounting adapter cannot safely claim native TORUS on TorusEVM (the same
+address is not guaranteed to be controllable there), so they are held out of the
+claim contract and compensated manually. The full evidence is published in
+[`pinned/output/torus-migration-snapshot.contract-custody.json`](pinned/output/torus-migration-snapshot.contract-custody.json).
+
+1. The TorusEVM claim contract only serves addresses included in the reviewed Merkle claim set.
+2. Final Base recipients that are unresolved smart contracts are excluded from the Merkle claim set.
+3. Supported protocol wrappers were resolved first; only final smart-contract recipients without a supported resolver are custody-handled.
+4. The claim contract has no admin transfer, sweep, pause, mutable root, or manual override path.
+5. Smart-contract custody affects 345 final recipients.
+6. The excluded custody amount is 203,388.551103635296307192 TORUS.
+7. The custody evidence is published in `torus-migration-snapshot.contract-custody.json`.
+8. Each custody row includes the contract address, amount, raw amount, code hash/length, reason, and source trace.
+9. Manual compensation will be handled outside the claim contract after ownership is verified from the original Base-side context.
+10. **TODO:** publish the team custody wallet address that will hold the manual-compensation allocation.
+
+Bullet 4 is checked against the live deployment, not just asserted: see
+[Deployed Contract Verification](#deployed-contract-verification) -- the
+contract's deployed runtime bytecode is matched byte-for-byte to this repo's
+source, and that source has no admin, pause, sweep, or mutable-root path.
+
 ## Team Burn Top-Up
 
 Implemented in [`src/migration.ts`](src/migration.ts), function `applyTeamBurn()`.
@@ -384,9 +411,30 @@ The deployed claim contract:
 | Merkle root | `0xd1ea2bfc2ea592008cbf4a2c34e509694da8f8bbe1bf39775268c876a01f4b3b` |
 | Claim count | `1118` |
 
-The on-chain `merkleRoot()` has been independently confirmed equal to the root
-re-derived here. The 345 smart-contract recipients in `contract-custody.json`
-are not in this Merkle set.
+The 345 smart-contract recipients in `contract-custody.json` are not in this
+Merkle set.
+
+### Deployed Contract Verification
+
+The deployed contract is checked against this repo's source by
+[`src/claim/checkDeployment.ts`](src/claim/checkDeployment.ts) -- run
+`just check-deployed` or `nix run .#check-deployed`. It builds the contract with
+`forge` and then reads the live chain (TorusEVM RPC) and asserts:
+
+1. on-chain `merkleRoot()` == the baked `CLAIM_EXPECTED_MERKLE_ROOT` above;
+2. `chainId == 21000` and the address holds code;
+3. the deployed **runtime code-section** equals the local `forge build` output.
+
+The contract source + Foundry suite live under [`claim/`](claim); `meta.json`
+(see above) carries this contract's address. An exact full-bytecode match is not
+possible -- the contract has an immutable `merkleRoot` (zero in the build
+artifact, baked into the deployed runtime) and the trailing CBOR metadata hash
+differs across compiler front-ends -- so the check masks the immutable byte
+ranges and strips the metadata trailer, then compares the executable code
+section byte-for-byte. This holds because the build is pinned to the deployed
+compiler settings: solc 0.8.24, optimizer 200 runs, and EVM version **paris**
+(TorusEVM has no `PUSH0`). The contract has no admin, pause, sweep, or
+mutable-root path, so the deployed code is fully described by that source.
 
 ## Offline Verification
 
@@ -431,3 +479,5 @@ Recommended review order:
 9. Review pinned parameters in [`src/params.ts`](src/params.ts).
 10. Run `just check` (lint + type-check + tests) and confirm it passes.
 11. Run `just verify` and confirm the offline reproduction + root check passes.
+12. Read [`claim/contracts/TorusMigrationClaim.sol`](claim/contracts/TorusMigrationClaim.sol) and confirm there is no admin, pause, sweep, or mutable-root path; run `just claim-test` (Foundry: unit + fuzz + invariant).
+13. Run `just check-deployed` (needs TorusEVM RPC) and confirm the deployed contract's root, chain, and runtime code-section match this repo's source.

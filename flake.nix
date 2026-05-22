@@ -48,7 +48,7 @@
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-5e0TXerS+43isQr7J83RtyGDQSUEoDRbNKbedLCdosU=";
+          outputHash = "sha256-O2AicGxooDmp7m1yBx6M96DQptgdegbnUCwq8IUzICg=";
         };
 
         # ---- Stage B: pure proofs artifact ----
@@ -96,11 +96,38 @@
             exec bun run "src/${name}.ts" "$@"
           '';
         };
+
+        # foundry (forge/cast/anvil) comes from nix; forge resolves solc 0.8.24 via
+        # svm at runtime (the deployed contract targets paris -- TorusEVM has no
+        # PUSH0 -- which foundry.toml pins). These apps run against a checked-out
+        # repo (forge-std submodule + OZ from bun), so they build then run.
+        claimTest = pkgs.writeShellApplication {
+          name = "claim-test";
+          runtimeInputs = [ pkgs.foundry pkgs.bun ];
+          text = ''
+            bun install --frozen-lockfile
+            cd claim
+            exec forge test "$@"
+          '';
+        };
+        # Deployed-vs-source equivalence: builds the contract, then reads the live
+        # chain (RPC) and asserts on-chain merkleRoot/chainId/addr + runtime
+        # code-section == this repo's forge build. Network at runtime, so it is an
+        # app, not a pure check.
+        checkDeployed = pkgs.writeShellApplication {
+          name = "check-deployed";
+          runtimeInputs = [ pkgs.foundry pkgs.bun ];
+          text = ''
+            bun install --frozen-lockfile
+            ( cd claim && forge build )
+            exec bun run src/claim/checkDeployment.ts "$@"
+          '';
+        };
       in
       {
         devShells.default = pkgs.mkShell {
           buildInputs = [ pkgs.bun ];
-          packages = [ pkgs.biome pkgs.just pkgs.git-lfs ];
+          packages = [ pkgs.biome pkgs.just pkgs.git-lfs pkgs.foundry ];
         };
 
         packages = {
@@ -114,6 +141,8 @@
           verify = { type = "app"; program = "${runner "verify"}/bin/verify"; };
           pin = { type = "app"; program = "${runner "pin"}/bin/pin"; };
           proofs = { type = "app"; program = "${runner "proofs"}/bin/proofs"; };
+          claim-test = { type = "app"; program = "${claimTest}/bin/claim-test"; };
+          check-deployed = { type = "app"; program = "${checkDeployed}/bin/check-deployed"; };
         };
       }
     );
