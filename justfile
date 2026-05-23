@@ -61,3 +61,8 @@ claim-fmt:
 check-deployed *args:
     cd claim && forge build
     bun run src/claim/checkDeployment.ts {{ args }}
+
+# Read-only eligibility check for an address (RPC; needs network + `just proofs`).
+# Looks the address up in the proof artifact, then static-calls the live contract.
+claim-eligibility address *args:
+    bun run src/claim/checkEligibility.ts {{ address }} {{ args }}

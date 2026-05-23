@@ -62,12 +62,27 @@ Verify the deployed contract against this source (reads the live chain):
 just check-deployed       # or: nix run .#check-deployed
 ```
 
-It asserts on-chain `merkleRoot()` == the baked root, `chainId == 21000`, and
-that the deployed runtime code-section equals the local `forge build` (CBOR
-metadata trailer stripped, immutable `merkleRoot` masked -- an exact full-byte
-match is impossible, see [`src/claim/bytecode.ts`](../src/claim/bytecode.ts)).
-Set `CLAIM_DEPLOY_TX_HASH` to also compare the deploy tx input against the local
-init code, when the RPC still serves that transaction.
+Check whether a specific address can claim, read-only (reads the live chain):
+
+```sh
+just proofs                                    # generate the proof artifact first
+just claim-eligibility 0xYourAddress           # or: bun run src/claim/checkEligibility.ts 0x...
+```
+
+[`src/claim/checkEligibility.ts`](../src/claim/checkEligibility.ts) looks the
+address up in the generated proof artifact (`data/proofs/`), then static-calls
+the live contract (`merkleRoot`/`isClaimed`/`claimable` plus contract and
+recipient balances) to report whether it can claim now and at what amount. It
+sends no transaction. Addresses that are not in the Merkle set but are in
+`contract-custody.json` get the manual-claim verdict (see
+[MANUAL-CLAIM.md](MANUAL-CLAIM.md)).
+
+It reports on-chain `merkleRoot()` vs the baked root (verdict ABORT on
+mismatch), prints the contract balance / `totalClaimed` and the wallet's current
+balance, and resolves which of the four verdicts the address falls on: ELIGIBLE
+(claimable + funded), already-claimed, manual-custody, or not-eligible. Override
+the RPC URL with `CLAIM_RPC_URL`, the contract with `CLAIM_CONTRACT_ADDRESS`, and
+the artifact locations with `CLAIM_PROOFS_DIR` / `CLAIM_CUSTODY_PATH`.
 
 The original Hardhat deploy/preflight scripts that produced the live deployment
 are not vendored here; the contract is already deployed (facts below) and
