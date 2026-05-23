@@ -193,6 +193,22 @@
             exec bun run src/claim/checkDeployment.ts "$@"
           '';
         };
+        # Reproducibility dry-run: rebuild init code + creation/init hashes from
+        # this source and (with DEPLOYER_PRIVATE_KEY) estimate gas/balance. Sends
+        # nothing. Needs CLAIM_EXPECTED_MERKLE_ROOT + CLAIM_MIGRATION_JSON_PATH and
+        # an RPC, so it is an app, not a pure check. The guarded deploy.ts is NOT
+        # exposed as an app on purpose (the contract is already deployed and
+        # adminless); run it via `just deploy` with CLAIM_ALLOW_DEPLOY=1 if ever
+        # needed for a fork.
+        preflightDeploy = pkgs.writeShellApplication {
+          name = "preflight-deploy";
+          runtimeInputs = [ pkgs.foundry pkgs.bun ];
+          text = ''
+            bun install --frozen-lockfile
+            ( cd claim && forge build )
+            exec bun run src/claim/preflightDeploy.ts "$@"
+          '';
+        };
       in
       {
         devShells.default = pkgs.mkShell {
@@ -219,6 +235,7 @@
           proofs = { type = "app"; program = "${runner "proofs"}/bin/proofs"; };
           claim-test = { type = "app"; program = "${claimTest}/bin/claim-test"; };
           check-deployed = { type = "app"; program = "${checkDeployed}/bin/check-deployed"; };
+          preflight-deploy = { type = "app"; program = "${preflightDeploy}/bin/preflight-deploy"; };
           codehash-check = { type = "app"; program = "${codehashCheckApp}/bin/codehash-check"; };
         };
       }

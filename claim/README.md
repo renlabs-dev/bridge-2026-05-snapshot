@@ -84,9 +84,41 @@ balance, and resolves which of the four verdicts the address falls on: ELIGIBLE
 the RPC URL with `CLAIM_RPC_URL`, the contract with `CLAIM_CONTRACT_ADDRESS`, and
 the artifact locations with `CLAIM_PROOFS_DIR` / `CLAIM_CUSTODY_PATH`.
 
+### Write-side reproduction (preflight + guarded deploy)
+
 The original Hardhat deploy/preflight scripts that produced the live deployment
-are not vendored here; the contract is already deployed (facts below) and
-redeploy tooling can be re-derived from this source.
+are not vendored; the contract is already deployed (facts below) and adminless.
+The write-side has been re-derived hardhat-free (ethers v6 + `JsonRpcProvider` +
+the forge artifact) so the deployment is reproducible from this source:
+
+- [`src/claim/preflightDeploy.ts`](../src/claim/preflightDeploy.ts) -- dry run,
+  sends nothing. Reads the reviewed migration JSON, recomputes and pins the
+  artifact (refuses without a pin -- `CLAIM_EXPECTED_MERKLE_ROOT` and/or
+  `CLAIM_EXPECTED_SOURCE_SHA256` -- and aborts on any mismatch), reads
+  the forge artifact for the creation/init code, and -- if `DEPLOYER_PRIVATE_KEY`
+  is set -- estimates gas and reads the deployer balance against the RPC.
+- [`src/claim/deploy.ts`](../src/claim/deploy.ts) -- **reproducibility artifact;
+  do not run.** The contract is already deployed and adminless. It is explicitly
+  guarded: it refuses to run unless `CLAIM_ALLOW_DEPLOY=1`. It is kept so the live
+  deployment is re-derivable from this source (build init code, send the deploy
+  tx, wait for code, write the deployment proof), not to redeploy.
+
+```sh
+# dry run (no tx). needs an artifact pin (CLAIM_EXPECTED_MERKLE_ROOT and/or
+# CLAIM_EXPECTED_SOURCE_SHA256) + CLAIM_MIGRATION_JSON_PATH:
+just preflight-deploy        # or: nix run .#preflight-deploy
+```
+
+**Creation/init-hash caveat.** The `creationCodeHash` / `initCodeHash` these
+scripts print are computed from the *forge* artifact and do **not** equal the
+values the original *hardhat* preflight printed at deploy time. The trailing CBOR
+metadata differs across compiler front-ends even at the same solc version (this is
+exactly why [`../src/claim/bytecode.ts`](../src/claim/bytecode.ts) exists for the
+runtime comparison). The forge hashes are internally consistent (forge-build to
+forge-build) but are not a cross-toolchain match. The load-bearing check for an
+auditor is `just check-deployed`'s metadata-stripped runtime code-section match,
+not these hashes; the on-chain creation/init/runtime hashes from the live deploy
+are recorded as historical facts in the table below.
 
 ## Deployment (live)
 

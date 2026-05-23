@@ -66,3 +66,18 @@ check-deployed *args:
 # Looks the address up in the proof artifact, then static-calls the live contract.
 claim-eligibility address *args:
     bun run src/claim/checkEligibility.ts {{ address }} {{ args }}
+
+# Reproducibility dry-run: rebuild the init code + creation/init hashes from this
+# source and (with DEPLOYER_PRIVATE_KEY) estimate gas/balance. Sends nothing.
+# Needs CLAIM_EXPECTED_MERKLE_ROOT + CLAIM_MIGRATION_JSON_PATH (RPC; needs network).
+preflight-deploy *args:
+    cd claim && forge build
+    bun run src/claim/preflightDeploy.ts {{ args }}
+
+# REPRODUCIBILITY ARTIFACT -- the contract is already deployed and adminless; DO
+# NOT RUN. Guarded: refuses unless CLAIM_ALLOW_DEPLOY=1. Kept so the live deploy
+# is re-derivable from this source. Needs CLAIM_EXPECTED_MERKLE_ROOT +
+# CLAIM_MIGRATION_JSON_PATH + DEPLOYER_PRIVATE_KEY (RPC; needs network).
+deploy *args:
+    cd claim && forge build
+    bun run src/claim/deploy.ts {{ args }}
