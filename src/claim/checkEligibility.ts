@@ -195,7 +195,7 @@ async function main(): Promise<void> {
       if (taintRaw > 0n) {
         console.log(
           `           taint=${custody.taintAmount} TORUS ` +
-            `(${taintRaw} raw) -- payout policy delegated; see MANUAL-CLAIM.md`,
+            `(${taintRaw} raw) -- paid in full (gross); see MANUAL-CLAIM.md`,
         );
       }
       console.log();

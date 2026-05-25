@@ -44,16 +44,14 @@ A manual claim never pays more than that address's `amountRaw`.
 ### Taint handling
 
 **19 recipients** have a non-zero `taintAmount` - attacker-origin supply the
-taint-first accounting could not fully exclude at the contract address.
+taint-first accounting could not fully exclude at the contract address
+(~4,529.6 TORUS total).
 
-Total tainted custody is **~4,529.6 TORUS**.
-
-The policy - pay gross, withhold, or net off - is **delegated to Honza** (see
-Decisions).
-
-The custody JSON keeps gross `amount` and `taintAmount` separately, so any
-policy is representable. The runbook pays whatever the team settles on per
-address, not blindly `amount`.
+**Policy (team decision): pay gross.** Only supply held *directly* by the
+attacker is excluded from the snapshot; this residual taint sitting at custody
+addresses is paid in full. The custody JSON balances are final. `taintAmount`
+stays in the record as disclosure only - the runbook always pays the full
+`amountRaw`.
 
 ---
 
@@ -61,8 +59,10 @@ address, not blindly `amount`.
 
 An append-only, independently-verifiable audit trail.
 
-Each step is committed, signed, and **timestamped via OpenTimestamps** - so the
-history is publicly auditable and no payout can be silently fabricated or denied.
+Each step is committed and **timestamped via OpenTimestamps** - anchored to
+Bitcoin, so the history is publicly auditable and the record's existence-time
+cannot be backdated. (No per-record signatures; integrity comes from the OTS
+timestamp plus the public on-chain facts each record references.)
 
 Payouts are native TORUS on the **Torus Substrate chain**, sent from the
 manual-claim **SS58 multisig** (see Decisions) to the holder's designated SS58
@@ -73,30 +73,38 @@ address.
    **SS58 address** they want to be paid at.
 
 2. **Eligibility lookup.** Operator confirms the address is in
-   `contract-custody.json` and reads its agreed amount (`amount` minus any
-   withheld taint). Not in the file -> stop: not a recognized custody recipient.
+   `contract-custody.json` and reads its full `amountRaw` (gross; taint paid in
+   full). Not in the file -> stop: not a recognized custody recipient.
+   (`just manual-intent` does this lookup and fails closed if the address is
+   absent.)
 
-3. **Commit the intent.** Operator records `(Base wallet X, SS58 payout address
-   Z, amount Y)`, signs it, and timestamps it.
-   Binding the **payout address here**, before proof of control, pins what is
-   owed *and where it goes* so the target cannot be swapped later.
-   Stronger variant (pending the proving-tx spec): have the holder self-attest
-   the SS58 payout address inside the Base proving tx itself - as calldata/memo,
-   if Base allows a usable non-replayable memo. Otherwise this pre-commit is the
-   binding record.
+3. **Commit the intent + challenge.** Operator records `(Base wallet X, SS58
+   payout address Z, gross amount Y)` plus a freshly generated **proving
+   challenge** - a random burn `destination` and a random `amount` strictly
+   below the wallet's current old-Base-TORUS balance - then timestamps it.
+   Binding the payout address *and* the challenge here, before proof of
+   control, pins what is owed, where it goes, and exactly which tx will count -
+   none can be swapped later. (`just manual-intent X Z` writes `01-intent.json`.)
 
-4. **Proof of control.** The holder sends a small proving transaction of the
-   agreed shape from the Base wallet, then pastes the txhash.
-   This is the only thing linking the off-chain person to the on-chain custody
-   address.
+4. **Proof of control.** The holder sends **exactly** the challenge amount of
+   old Base TORUS **from the custody wallet** to the challenge destination, then
+   pastes the txhash. Operator verifies the on-chain `Transfer` matches (token,
+   `from == wallet`, `to == destination`, `value == challenge amount`). Only the
+   wallet can emit that transfer, and the destination is freshly random, so the
+   proof is both control-proving and non-replayable.
 
-5. **Commit the proof.** Operator appends the proving txhash, signs, timestamps.
+5. **Commit the proof.** Once the tx has enough confirmations,
+   `just manual-verify-proof X <txhash>` verifies it (and records the
+   `blockHash` so a later reorg is detectable) and writes `02-proof.json`;
+   operator timestamps it. The intent must already be timestamped first - the OTS
+   stamp is the precommit anchor, so the tool refuses a proof against an
+   unstamped intent.
 
-6. **Payout.** Operator sends the agreed native TORUS on the Torus Substrate
+6. **Payout.** Operator sends the full owed native TORUS on the Torus Substrate
    chain, from the manual-claim SS58 multisig to the holder's SS58 address.
 
-7. **Commit the payout.** Operator appends the payout extrinsic hash, signs,
-   timestamps a final time, closing the entry.
+7. **Commit the payout.** `just manual-payout X <extrinsic>` writes
+   `03-payout.json`; operator timestamps it a final time, closing the entry.
 
 The result is a timestamped chain per claimant: **intent -> proof-of-control ->
 payout**, each entry independently verifiable against the public OTS proofs.
@@ -116,40 +124,45 @@ manage the sudo key. The contract has no admin, so custody of this multisig
 is the only real "admin". Final wallet pick: Honza/Timo.
 
 **Payout-address binding.** The SS58 payout address is bound into the intent
-pre-commit (step 3), ideally self-attested in the Base proving tx if a usable
-memo is feasible.
+pre-commit (step 3). The proof of control is a separate random challenge (see
+below), so no Base memo is needed.
 
 **OTS audit-trail location.** Published in the public transparency repo
 `bridge-2026-05-snapshot` - the proving/payout transactions are all public
 anyway.
 
-### Delegated to Honza
+**Taint policy (team decision).** Pay **gross**. Only directly-attacker-held supply
+is excluded from the snapshot; the residual taint at custody addresses is paid
+in full. The custody JSON balances are final.
 
-Custody/security calls, not documentation. Settle before the process runs for
-real.
+**Proving-transaction spec (team decision).** A fresh operator-issued **challenge**:
+a random burn `destination` + a random `amount` strictly below the wallet's
+current old-Base-TORUS balance, committed in the signed intent. The holder sends
+exactly that amount of old Base TORUS from the custody wallet to that
+destination; the operator verifies the on-chain `Transfer`. Cheap (one ERC20
+transfer), unambiguous (exact dest + amount), and non-replayable (the
+destination is freshly random, so no prior or copied tx can match). No memo
+needed - the SS58 payout address is bound in the intent.
 
-**Taint policy.** Pay gross, withhold the tainted portion, or net it off (19
-recipients, ~4,529.6 TORUS).
+**Contact channel (team decision).** A published post in the **support-forum**
+channel of the Torus Discord; holders start a claim there and the operator
+coordinates per-claim from it.
 
-**Proving-transaction spec.** Exact shape of the proof-of-control tx: amount,
-destination (burn? a published proving address? a 0-value self-call?), on Base,
-and whether it can carry a usable non-replayable memo for the SS58 payout
-address. Cheap, unambiguous, non-replayable.
+### Tooling
 
-**Contact channel.** The single published channel holders use to start a claim,
-and how identity/coordination is handled. Lean: email (better paper trail) over
-DM.
+The OTS audit trail is operable via `src/claim/manualClaim.ts` and the
+`just manual-*` recipes:
 
-### Follow-up tooling (not yet built)
+- **entry format** - `claim/manual-claims/<wallet>/` with `01-intent.json`,
+  `02-proof.json`, `03-payout.json` (canonical JSON; see
+  `claim/manual-claims/README.md`),
+- **timestamping** - `just manual-stamp <file>` / `just manual-verify-ots <file>`
+  (`ots stamp` / `ots verify`); records are not individually signed, integrity
+  rests on the OTS timestamp + the public on-chain facts they reference,
+- **verification** - `just manual-verify <wallet>` (data consistency + every
+  `.ots`).
 
-The OTS audit trail needs a small concrete structure + scripts to be operable:
-
-- the on-disk entry format (intent / proof / payout records),
-- the signing step,
-- the `ots stamp` / `ots verify` recipes that produce and check the `.ots`
-  proofs.
-
-Build this before the first real payout.
+`opentimestamps-client` ships in the flake devshell.
 
 ---
 
@@ -158,8 +171,10 @@ Build this before the first real payout.
 > If you held Base TORUS in a smart-contract wallet (Safe, Coinbase Smart Wallet,
 > or any contract address), the self-serve claim dapp cannot pay you out: it only
 > verifies externally-owned-account signatures. Your allocation is recorded and
-> reserved. Contact us directly at <CHANNEL> to claim it through the manual
-> process. You will prove control of your Base wallet and receive native TORUS on
+> reserved. Start a claim in the **support-forum** channel of the Torus Discord
+> and we will take it through the manual process from there. You will prove
+> control of your Base wallet (we give you a one-time amount + address to send a
+> small old-Base-TORUS transfer to) and receive native TORUS on
 > the Torus Substrate chain (to an SS58 address). The whole exchange is publicly
 > timestamped so it is auditable end to end.
 
@@ -169,13 +184,20 @@ Build this before the first real payout.
 
 Anyone can verify a manual claim without trusting the operator:
 
-1. Pull the published OTS commits + `.ots` proofs.
-2. `ots verify` each entry against the Bitcoin timestamp to confirm when it was
-   recorded.
-3. Cross-check the recorded `(wallet, SS58 payout address, amount)` against this
-   repo's `contract-custody.json` at the pinned snapshot.
-4. Cross-check the proving txhash on Base and the payout extrinsic on the Torus
-   Substrate chain.
+```sh
+just manual-verify <wallet>
+```
+
+This runs the offline data-consistency check (`verify-entry`) and then
+`ots verify` for every record in the entry. Then cross-check by hand:
+
+1. The recorded `(wallet, ss58Payout, amount)` against this repo's
+   `pinned/output/torus-migration-snapshot.contract-custody.json` (the
+   `intent.custody.sha256` pins exactly which file).
+2. The proving txhash on Base - the `Transfer` matches the committed challenge.
+3. The payout extrinsic on the Torus Substrate chain.
+
+Entry format + the operator's per-record ritual: `claim/manual-claims/README.md`.
 
 ## See also
 

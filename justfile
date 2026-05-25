@@ -81,3 +81,37 @@ preflight-deploy *args:
 deploy *args:
     cd claim && forge build
     bun run src/claim/deploy.ts {{ args }}
+
+# ==== manual claim (smart-contract-wallet custody) ==== #
+# Audit-trail tooling for the 345 smart-contract-wallet holders who cannot use
+# the EOA dapp. Full runbook + policy: claim/MANUAL-CLAIM.md. The trail lives in
+# claim/manual-claims/<wallet>/ as 01-intent / 02-proof / 03-payout, each
+# timestamped (.ots). Records are not individually signed.
+
+# Issue a claim intent (custody lookup + proving challenge) -> 01-intent.json. Needs BASE_MAINNET_RPC_URL.
+manual-intent baseWallet ss58:
+    bun run src/claim/manualClaim.ts intent {{ baseWallet }} {{ ss58 }}
+
+# Verify the holder's on-chain proving tx against the intent -> 02-proof.json. Needs BASE_MAINNET_RPC_URL.
+manual-verify-proof baseWallet txhash:
+    bun run src/claim/manualClaim.ts verify-proof {{ baseWallet }} {{ txhash }}
+
+# Record the Substrate payout extrinsic -> 03-payout.json (proof must exist).
+manual-payout baseWallet extrinsicHash blockHash="":
+    bun run src/claim/manualClaim.ts payout {{ baseWallet }} {{ extrinsicHash }} {{ blockHash }}
+
+# OpenTimestamps-stamp a record (-> <file>.ots).
+manual-stamp file:
+    ots stamp {{ file }}
+
+# Verify one record's OTS proof against the Bitcoin timestamp.
+manual-verify-ots file:
+    ots verify {{ file }}.ots
+
+# Full offline check of one entry: data consistency + every .ots (trustless verifier path).
+manual-verify baseWallet:
+    bun run src/claim/manualClaim.ts verify-entry {{ baseWallet }}
+    for f in claim/manual-claims/{{ lowercase(baseWallet) }}/*.json; do \
+      echo "== $f =="; \
+      if [ -f "$f.ots" ]; then ots verify "$f.ots"; else echo "  (no .ots)"; fi; \
+    done

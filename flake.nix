@@ -213,7 +213,15 @@
       {
         devShells.default = pkgs.mkShell {
           buildInputs = [ pkgs.bun ];
-          packages = [ pkgs.biome pkgs.just pkgs.git-lfs pkgs.foundry ];
+          # opentimestamps-client (`ots`) timestamps each manual-claim record;
+          # see claim/MANUAL-CLAIM.md.
+          packages = [
+            pkgs.biome
+            pkgs.just
+            pkgs.git-lfs
+            pkgs.foundry
+            pkgs.opentimestamps-client
+          ];
         };
 
         # Pure checks (no network) so `nix flake check` covers them.
